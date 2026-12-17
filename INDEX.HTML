@@ -1,0 +1,2018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwen3 AI Voice Agent — Powered by Groq</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --panel: rgba(16, 23, 38, 0.78);
+      --panel-solid: #101726;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --success: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --user-bg: rgba(56, 189, 248, 0.14);
+      --bot-bg: rgba(30, 41, 59, 0.72);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background:
+        radial-gradient(circle at 18% 15%, rgba(56, 189, 248, 0.12), transparent 42%),
+        radial-gradient(circle at 82% 80%, rgba(129, 140, 248, 0.12), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      line-height: 1.55;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: rgba(11, 16, 28, 0.9);
+      border-right: 1px solid var(--border);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #06101d;
+      font-size: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25);
+    }
+
+    .brand h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .status-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .status-dot-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warn);
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .dot.ok { background: var(--success); color: var(--success); }
+    .dot.err { background: var(--danger); color: var(--danger); }
+
+    .status-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      word-break: break-word;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    select, input[type="text"], input[type="range"] {
+      width: 100%;
+    }
+
+    select, input[type="text"] {
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    select:focus, input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-row input {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .range-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .btn-secondary {
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(51, 65, 85, 0.85);
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    /* Main area */
+    .main {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-width: 0;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 20, 0.65);
+      backdrop-filter: blur(12px);
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.7);
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .pill.accent {
+      border-color: rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mobile-settings-btn {
+      display: none;
+    }
+
+    /* Voice Stage + Chat */
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      position: relative;
+    }
+
+    .orb-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      padding: 18px 24px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      background: linear-gradient(180deg, rgba(16, 23, 38, 0.55), transparent);
+      flex-shrink: 0;
+    }
+
+    .orb-btn {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      background: radial-gradient(circle at 30% 30%, #7dd3fc, #0284c7 55%, #312e81 100%);
+      box-shadow:
+        0 0 0 6px rgba(56, 189, 248, 0.12),
+        0 12px 32px rgba(2, 132, 199, 0.35);
+      display: grid;
+      place-items: center;
+      color: white;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .orb-btn:hover {
+      transform: scale(1.04);
+    }
+
+    .orb-btn.listening {
+      background: radial-gradient(circle at 30% 30%, #6ee7b7, #059669 60%, #064e3b 100%);
+      box-shadow:
+        0 0 0 10px rgba(52, 211, 153, 0.18),
+        0 0 42px rgba(52, 211, 153, 0.5);
+      animation: pulseOrb 1.4s infinite ease-in-out;
+    }
+
+    .orb-btn.thinking {
+      background: radial-gradient(circle at 30% 30%, #c4b5fd, #6366f1 60%, #312e81 100%);
+      box-shadow:
+        0 0 0 8px rgba(129, 140, 248, 0.2),
+        0 0 38px rgba(129, 140, 248, 0.45);
+      animation: spinGlow 2s infinite linear;
+    }
+
+    .orb-btn.speaking {
+      background: radial-gradient(circle at 30% 30%, #7dd3fc, #2563eb 60%, #1e1b4b 100%);
+      box-shadow:
+        0 0 0 12px rgba(56, 189, 248, 0.2),
+        0 0 46px rgba(56, 189, 248, 0.55);
+      animation: speakPulse 0.9s infinite ease-in-out;
+    }
+
+    @keyframes pulseOrb {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.07); }
+    }
+
+    @keyframes speakPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    @keyframes spinGlow {
+      0% { filter: hue-rotate(0deg); }
+      100% { filter: hue-rotate(35deg); }
+    }
+
+    .orb-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 220px;
+      max-width: 520px;
+    }
+
+    .orb-state {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .orb-hint {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .wave-bars {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      margin-top: 4px;
+    }
+
+    .wave-bar {
+      width: 4px;
+      height: 5px;
+      border-radius: 99px;
+      background: var(--accent);
+      transition: height 0.08s ease;
+      opacity: 0.7;
+    }
+
+    /* Chat log */
+    .chat-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-behavior: smooth;
+    }
+
+    .empty-state {
+      margin: auto;
+      max-width: 680px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+    }
+
+    .empty-state h2 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .empty-state p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .starter-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+      margin-top: 8px;
+    }
+
+    .starter-chip {
+      text-align: left;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.15s, background 0.15s;
+    }
+
+    .starter-chip:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      transform: translateY(-1px);
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      max-width: 820px;
+      width: fit-content;
+      gap: 6px;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .msg.assistant {
+      align-self: flex-start;
+      align-items: flex-start;
+      width: min(820px, 100%);
+    }
+
+    .msg-meta {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 4px;
+    }
+
+    .bubble {
+      padding: 13px 16px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      font-size: 14px;
+      word-wrap: break-word;
+      max-width: 100%;
+    }
+
+    .msg.user .bubble {
+      background: var(--user-bg);
+      border-color: rgba(56, 189, 248, 0.28);
+    }
+
+    .msg.assistant .bubble {
+      background: var(--bot-bg);
+      width: 100%;
+    }
+
+    .bubble p + p { margin-top: 8px; }
+    .bubble ul, .bubble ol { margin: 8px 0 8px 20px; }
+    .bubble li + li { margin-top: 4px; }
+    .bubble h1, .bubble h2, .bubble h3 {
+      margin-top: 10px;
+      margin-bottom: 4px;
+      font-size: 15px;
+      color: #f8fafc;
+    }
+    .bubble code {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 12.5px;
+    }
+    .bubble pre {
+      margin: 10px 0;
+      padding: 12px;
+      background: #060a12;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+    }
+    .bubble pre code {
+      background: none;
+      border: none;
+      padding: 0;
+    }
+
+    .msg-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .mini-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .mini-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    /* Composer */
+    .composer-wrap {
+      padding: 14px 24px 18px;
+      border-top: 1px solid var(--border);
+      background: rgba(8, 12, 20, 0.85);
+      backdrop-filter: blur(12px);
+    }
+
+    .live-transcript {
+      font-size: 12.5px;
+      color: var(--success);
+      min-height: 18px;
+      margin-bottom: 6px;
+      padding-left: 4px;
+    }
+
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 10px;
+    }
+
+    .composer:focus-within {
+      border-color: var(--accent);
+    }
+
+    .composer input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+      padding: 6px 4px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #06101d;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.75);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .btn-icon.active {
+      border-color: var(--success);
+      color: var(--success);
+      background: rgba(52, 211, 153, 0.14);
+    }
+
+    .btn-icon.stop {
+      border-color: rgba(248, 113, 113, 0.45);
+      color: var(--danger);
+    }
+
+    .banner-warn {
+      margin: 10px 24px 0;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      font-size: 13px;
+      color: #fecaca;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .banner-warn.show {
+      display: flex;
+    }
+
+    @media (max-width: 900px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: 300px;
+        z-index: 30;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+      }
+      .sidebar.open {
+        transform: translateX(0);
+      }
+      .mobile-settings-btn {
+        display: inline-flex;
+      }
+      .starter-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Left Settings Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-badge">Q3</div>
+        <div>
+          <h1>Qwen3 Voice Agent</h1>
+          <p>Powered by Groq Cloud API</p>
+        </div>
+      </div>
+
+      <div class="status-card">
+        <div class="status-row">
+          <div class="status-dot-wrap">
+            <span class="dot" id="statusDot"></span>
+            <span id="statusText">Checking Groq API...</span>
+          </div>
+          <button class="mini-btn" id="refreshBtn" title="Recheck Groq connection">Refresh</button>
+        </div>
+        <div class="status-sub" id="statusSub">Connecting to Groq Cloud...</div>
+      </div>
+
+      <div class="control-group">
+        <div class="section-title">Groq Model &amp; Persona</div>
+        <label class="field">
+          Model
+          <select id="modelSelect">
+            <option value="qwen/qwen3-32b">qwen/qwen3-32b</option>
+            <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
+            <option value="llama-3.1-8b-instant">llama-3.1-8b-instant</option>
+          </select>
+        </label>
+
+        <label class="field">
+          AI Expert Persona
+          <select id="personaSelect">
+            <option value="concise">AI Voice Tutor (Concise &amp; Clear)</option>
+            <option value="deep">Deep ML Architect (Detailed)</option>
+            <option value="interview">AI Interview Coach</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="control-group">
+        <div class="section-title">Voice (Browser Native — Free)</div>
+
+        <label class="field">
+          TTS Voice
+          <select id="voiceSelect"></select>
+        </label>
+
+        <label class="field">
+          <div class="range-header">
+            <span>Speech Speed</span>
+            <span id="rateValue">1.05x</span>
+          </div>
+          <input type="range" id="rateRange" min="0.7" max="1.6" step="0.05" value="1.05" />
+        </label>
+
+        <label class="toggle-row">
+          <span>Speak Answers Aloud (TTS)</span>
+          <input type="checkbox" id="ttsToggle" checked />
+        </label>
+
+        <label class="toggle-row" title="Automatically interrupt AI speech when you start asking a new question (ignores AI's own voice)">
+          <span>Auto-Interrupt While Speaking</span>
+          <input type="checkbox" id="autoInterruptToggle" checked />
+        </label>
+
+        <label class="toggle-row" title="Automatically start listening again after Qwen3 finishes speaking (best with headphones)">
+          <span>Hands-Free Auto-Listen</span>
+          <input type="checkbox" id="handsFreeToggle" />
+        </label>
+      </div>
+
+      <div class="control-group">
+        <div class="section-title">Session</div>
+        <button class="btn-secondary" id="clearChatBtn">Clear Conversation</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <strong>Voice Agent Stack:</strong><br />
+        LLM: Groq API (<code>qwen/qwen3-32b</code>)<br />
+        STT &amp; TTS: Browser Web Speech API<br />
+        Shortcut: Press <strong>Space</strong> (when not typing) to talk or interrupt.
+      </div>
+    </aside>
+
+    <!-- Main Stage -->
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn-secondary mobile-settings-btn" id="menuToggleBtn">Settings</button>
+          <span class="pill accent" id="activeModelPill">Model: qwen/qwen3-32b</span>
+          <span class="pill" id="speechSupportPill">Checking speech APIs...</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn-secondary" id="stopAudioBtn" title="Stop speaking or generation">Stop Audio</button>
+        </div>
+      </header>
+
+      <div class="banner-warn" id="apiBanner">
+        <span id="apiBannerText">
+          Cannot connect to the Groq proxy server. Start it with <code>start.bat</code> (or <code>python server.py --open</code>) and click Retry.
+        </span>
+        <button class="mini-btn" id="bannerRetryBtn">Retry</button>
+      </div>
+
+      <section class="stage">
+        <div class="orb-header">
+          <button class="orb-btn" id="orbBtn" title="Click to talk or interrupt">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
+          <div class="orb-info">
+            <div class="orb-state" id="orbState">Ready — Ask an AI Question</div>
+            <div class="orb-hint" id="orbHint">Click the glowing mic orb or type below.</div>
+            <div class="wave-bars" id="waveBars">
+              <div class="wave-bar"></div>
+              <div class="wave-bar"></div>
+              <div class="wave-bar"></div>
+              <div class="wave-bar"></div>
+              <div class="wave-bar"></div>
+              <div class="wave-bar"></div>
+              <div class="wave-bar"></div>
+              <div class="wave-bar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-log" id="chatLog">
+          <div class="empty-state" id="emptyState">
+            <h2>Ask Any AI Question by Voice</h2>
+            <p>
+              Powered by <strong>Qwen3 on Groq</strong> and your browser's native speech engine.
+              Try speaking or click a starter question below:
+            </p>
+            <div class="starter-grid">
+              <button class="starter-chip" data-q="How does the Transformer self-attention mechanism work in simple terms?">
+                How does Transformer self-attention work?
+              </button>
+              <button class="starter-chip" data-q="What is the difference between RAG and fine-tuning an LLM, and when should I use each?">
+                RAG vs. fine-tuning: when to use each?
+              </button>
+              <button class="starter-chip" data-q="How do AI agents use tools and function calling to solve multi-step tasks?">
+                How do AI agents use tools?
+              </button>
+              <button class="starter-chip" data-q="What is Mixture of Experts in modern LLMs and why does it speed up inference?">
+                How does Mixture of Experts work?
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="live-transcript" id="liveTranscript"></div>
+          <form class="composer" id="chatForm">
+            <button type="button" class="btn-icon" id="micBtn" title="Start / Stop Microphone">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+            </button>
+            <input
+              type="text"
+              id="textInput"
+              placeholder="Ask any AI / ML / LLM question, or click the mic to speak..."
+              autocomplete="off"
+            />
+            <button type="button" class="btn-icon stop" id="abortBtn" title="Stop generation &amp; audio" style="display:none;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="6" width="12" height="12" rx="2"/>
+              </svg>
+            </button>
+            <button type="submit" class="btn-primary" id="sendBtn">Ask Qwen3</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const PERSONAS = {
+        concise:
+          "You are Qwen3, a helpful AI voice assistant. " +
+          "Give only the final answer in 1 to 4 clear spoken sentences. " +
+          "For greetings like hi or hello, reply in one short sentence asking what they want to know. " +
+          "Never write out your thought process or meta-commentary.",
+        deep:
+          "You are Qwen3, a senior AI & Machine Learning Architect. " +
+          "Give a clear, well-structured technical answer covering intuition, architecture, and trade-offs. " +
+          "Never write out internal thought process or meta-commentary.",
+        interview:
+          "You are Qwen3, an AI/ML Technical Interview Coach. " +
+          "Answer directly: start with a crisp 2-sentence summary, then key mechanisms and one concrete example. " +
+          "Never write out internal thought process or meta-commentary."
+      };
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+      const synth = window.speechSynthesis || null;
+
+      // DOM elements
+      const el = {
+        sidebar: document.getElementById("sidebar"),
+        menuToggleBtn: document.getElementById("menuToggleBtn"),
+        statusDot: document.getElementById("statusDot"),
+        statusText: document.getElementById("statusText"),
+        statusSub: document.getElementById("statusSub"),
+        refreshBtn: document.getElementById("refreshBtn"),
+        bannerRetryBtn: document.getElementById("bannerRetryBtn"),
+        apiBanner: document.getElementById("apiBanner"),
+        apiBannerText: document.getElementById("apiBannerText"),
+        modelSelect: document.getElementById("modelSelect"),
+        activeModelPill: document.getElementById("activeModelPill"),
+        speechSupportPill: document.getElementById("speechSupportPill"),
+        personaSelect: document.getElementById("personaSelect"),
+        voiceSelect: document.getElementById("voiceSelect"),
+        rateRange: document.getElementById("rateRange"),
+        rateValue: document.getElementById("rateValue"),
+        ttsToggle: document.getElementById("ttsToggle"),
+        autoInterruptToggle: document.getElementById("autoInterruptToggle"),
+        handsFreeToggle: document.getElementById("handsFreeToggle"),
+        clearChatBtn: document.getElementById("clearChatBtn"),
+        stopAudioBtn: document.getElementById("stopAudioBtn"),
+        orbBtn: document.getElementById("orbBtn"),
+        orbState: document.getElementById("orbState"),
+        orbHint: document.getElementById("orbHint"),
+        waveBars: Array.from(document.querySelectorAll(".wave-bar")),
+        chatLog: document.getElementById("chatLog"),
+        emptyState: document.getElementById("emptyState"),
+        liveTranscript: document.getElementById("liveTranscript"),
+        chatForm: document.getElementById("chatForm"),
+        micBtn: document.getElementById("micBtn"),
+        textInput: document.getElementById("textInput"),
+        abortBtn: document.getElementById("abortBtn"),
+        sendBtn: document.getElementById("sendBtn")
+      };
+
+      // State
+      const state = {
+        apiBase: null,
+        usingProxy: false,
+        messages: [],
+        isListening: false,
+        isBargeInListening: false,
+        isGenerating: false,
+        isSpeaking: false,
+        abortController: null,
+        requestEpoch: 0,
+        recognition: null,
+        lastRecStopTime: 0,
+        userStoppedMic: false,
+        micSilenceTimer: null,
+        pendingMicTimer: null,
+        waveRaf: null,
+        ttsQueue: [],
+        ttsPlaying: false,
+        ttsEpoch: 0,
+        lastSpokenText: "",
+        currentAnswerSpeechText: "",
+        lastTtsEndTime: 0,
+        speechBuffer: "",
+        voices: [],
+        shouldResumeMicAfterSpeak: false
+      };
+
+      async function probeProxy(base) {
+        const res = await fetch(`${base}/health`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.proxy !== "groq-qwen3-voice-agent") {
+          throw new Error("Old server is still running on this port — close old terminal and run start.bat");
+        }
+        return data;
+      }
+
+      async function resolveBackend() {
+        const attempts = [];
+        if (window.location.protocol.startsWith("http")) {
+          attempts.push("");
+        }
+        if (window.location.origin !== "http://127.0.0.1:8765" && window.location.origin !== "http://localhost:8765") {
+          attempts.push("http://127.0.0.1:8765");
+        }
+
+        let lastErr = null;
+        for (const base of attempts) {
+          try {
+            const data = await probeProxy(base);
+            return { base, data };
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw lastErr || new Error("Failed to reach local Groq proxy server");
+      }
+
+      function formatConnectionError(err) {
+        const msg = String(err?.message || err || "Failed to fetch");
+        if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+          return "Could not reach the local server. Run start.bat (or `python server.py --open`) in d:\\VOICE AGENT.";
+        }
+        return msg;
+      }
+
+      // --- Orb & Visual State ---
+      function updateOrbUI() {
+        el.orbBtn.classList.remove("listening", "thinking", "speaking");
+        el.micBtn.classList.toggle("active", state.isListening);
+        el.abortBtn.style.display = (state.isGenerating || state.isSpeaking) ? "grid" : "none";
+        el.sendBtn.disabled = false;
+        el.sendBtn.textContent = (state.isGenerating || state.isSpeaking) ? "Interrupt" : "Ask Qwen3";
+
+        if (state.isListening) {
+          el.orbBtn.classList.add("listening");
+          el.orbState.textContent = "Listening...";
+          el.orbHint.textContent = "Speak your question. Click orb or pause 1.6s after speaking to send.";
+        } else if (state.isGenerating) {
+          el.orbBtn.classList.add("thinking");
+          el.orbState.textContent = "Answering...";
+          el.orbHint.textContent = "Streaming answer — click orb, press Space, or type to interrupt.";
+        } else if (state.isSpeaking) {
+          el.orbBtn.classList.add("speaking");
+          el.orbState.textContent = "Speaking answer...";
+          el.orbHint.textContent = el.autoInterruptToggle.checked
+            ? "Speak anytime to auto-interrupt with a new question (own voice ignored)."
+            : "Click orb, press Space, or type to interrupt with a new question.";
+        } else {
+          el.orbState.textContent = "Ready — Ask an AI Question";
+          el.orbHint.textContent = SpeechRecognition
+            ? "Click the glowing mic orb or press Space to speak."
+            : "Voice input requires Chrome/Edge; you can type questions below.";
+        }
+      }
+
+      function animateIdleWaves(activeMode) {
+        cancelAnimationFrame(state.waveRaf);
+        const tick = (t) => {
+          el.waveBars.forEach((bar, i) => {
+            let h = 5;
+            if (activeMode === "speaking") {
+              h = 7 + Math.abs(Math.sin(t * 0.012 + i * 0.7)) * 13;
+            } else if (activeMode === "listening") {
+              h = 7 + Math.abs(Math.sin(t * 0.009 + i * 0.6)) * 12;
+            } else if (activeMode === "thinking") {
+              h = 6 + Math.abs(Math.sin(t * 0.006 + i * 0.5)) * 8;
+            }
+            bar.style.height = `${h.toFixed(1)}px`;
+          });
+          if (state.isSpeaking || state.isGenerating || state.isListening) {
+            state.waveRaf = requestAnimationFrame(tick);
+          }
+        };
+        if (activeMode) {
+          state.waveRaf = requestAnimationFrame(tick);
+        } else {
+          el.waveBars.forEach((bar) => (bar.style.height = "5px"));
+        }
+      }
+
+      // --- Groq Health & Models ---
+      async function checkGroq() {
+        el.statusDot.className = "dot";
+        el.statusText.textContent = "Checking Groq API...";
+
+        try {
+          const { base, data } = await resolveBackend();
+          state.apiBase = base;
+
+          if (!data.groq_connected) {
+            throw new Error(data.error || "Groq API connection failed");
+          }
+
+          const models = Array.isArray(data.models) ? data.models : [];
+          el.statusDot.className = "dot ok";
+          el.statusText.textContent = "Groq Connected";
+          el.apiBanner.classList.remove("show");
+
+          if (models.length > 0) {
+            const current = el.modelSelect.value;
+            el.modelSelect.innerHTML = "";
+            const sorted = [...models].sort((a, b) => {
+              const rank = (name) => {
+                const n = name.toLowerCase();
+                if (n === "qwen/qwen3-32b") return 0;
+                if (n.includes("qwen3")) return 1;
+                if (n.includes("qwen")) return 2;
+                if (n === "llama-3.3-70b-versatile") return 3;
+                return 4;
+              };
+              return rank(a) - rank(b) || a.localeCompare(b);
+            });
+            sorted.forEach((name) => {
+              const opt = document.createElement("option");
+              opt.value = name;
+              opt.textContent = name;
+              el.modelSelect.appendChild(opt);
+            });
+            if (sorted.includes(current)) {
+              el.modelSelect.value = current;
+            }
+          }
+
+          const activeModel = el.modelSelect.value || "qwen/qwen3-32b";
+          el.activeModelPill.textContent = `Model: ${activeModel}`;
+          el.statusSub.textContent = `Ready · ${models.length} Groq models available`;
+          return true;
+        } catch (err) {
+          state.apiBase = null;
+          el.statusDot.className = "dot err";
+          el.statusText.textContent = "Groq Offline";
+          const friendly = formatConnectionError(err);
+          el.statusSub.textContent = friendly;
+          el.apiBannerText.innerHTML = escapeHtml(friendly);
+          el.apiBanner.classList.add("show");
+          return false;
+        }
+      }
+
+      // --- Browser Voices (TTS) ---
+      function loadVoices() {
+        if (!synth) return;
+        const voices = synth.getVoices();
+        if (!voices.length) return;
+        state.voices = voices;
+        const prev = el.voiceSelect.value;
+        el.voiceSelect.innerHTML = "";
+
+        const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
+        const list = enVoices.length ? enVoices : voices;
+
+        list.forEach((v) => {
+          const opt = document.createElement("option");
+          opt.value = v.name;
+          opt.textContent = `${v.name} (${v.lang})`;
+          el.voiceSelect.appendChild(opt);
+        });
+
+        // Pick natural-sounding voice by default if available
+        if (prev && list.some((v) => v.name === prev)) {
+          el.voiceSelect.value = prev;
+        } else {
+          const preferred = list.find((v) =>
+            /natural|aria|jenny|guy|google us|samantha/i.test(v.name)
+          );
+          if (preferred) el.voiceSelect.value = preferred.name;
+        }
+      }
+
+      function cleanTextForSpeech(raw) {
+        return raw
+          .replace(/```[\s\S]*?```/g, " See the code example on screen. ")
+          .replace(/`([^`]+)`/g, "$1")
+          .replace(/!\[.*?\]\(.*?\)/g, "")
+          .replace(/\[([^\]]+)\]\([^\)]+\)/g, "$1")
+          .replace(/^#{1,6}\s+/gm, "")
+          .replace(/[*_~>-]{1,3}/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function enqueueSpeechSentence(sentence) {
+        if (!synth || !el.ttsToggle.checked) return;
+        const cleaned = cleanTextForSpeech(sentence);
+        if (!cleaned) return;
+
+        // Split overly long sentences to prevent Chromium 15s TTS stall
+        const chunks = cleaned.match(/.{1,190}(?:\s+|$)/g) || [cleaned];
+        chunks.forEach((c) => {
+          const trimmed = c.trim();
+          if (trimmed) {
+            state.ttsQueue.push(trimmed);
+            state.currentAnswerSpeechText = `${state.currentAnswerSpeechText} ${trimmed}`.trim().slice(-2400);
+          }
+        });
+        drainTtsQueue();
+      }
+
+      function drainTtsQueue() {
+        if (!synth || state.ttsPlaying) return;
+        if (state.ttsQueue.length === 0) {
+          state.isSpeaking = false;
+          state.lastTtsEndTime = Date.now();
+          if (state.isBargeInListening) {
+            stopBargeInOnly();
+          }
+          updateOrbUI();
+          animateIdleWaves(state.isGenerating ? "thinking" : null);
+
+          if (
+            !state.isGenerating &&
+            state.shouldResumeMicAfterSpeak &&
+            el.handsFreeToggle.checked &&
+            SpeechRecognition &&
+            !state.isListening
+          ) {
+            state.shouldResumeMicAfterSpeak = false;
+            // Wait 700ms after TTS ends so speaker echo decays before opening mic
+            setTimeout(() => startListening(), 700);
+          }
+          return;
+        }
+
+        const nextText = state.ttsQueue.shift();
+        const epoch = state.ttsEpoch;
+        state.ttsPlaying = true;
+        state.isSpeaking = true;
+        state.lastSpokenText = `${state.lastSpokenText} ${nextText}`.trim().slice(-1400);
+        updateOrbUI();
+        animateIdleWaves("speaking");
+
+        // Automatically watch for user voice barge-in while AI is speaking
+        if (
+          el.autoInterruptToggle.checked &&
+          SpeechRecognition &&
+          !state.isListening &&
+          !state.isBargeInListening &&
+          !state.recognition
+        ) {
+          startListening({ bargeInOnly: true });
+        }
+
+        const utter = new SpeechSynthesisUtterance(nextText);
+        utter.rate = parseFloat(el.rateRange.value) || 1.05;
+        const chosen = state.voices.find((v) => v.name === el.voiceSelect.value);
+        if (chosen) utter.voice = chosen;
+
+        let finished = false;
+        const done = () => {
+          if (finished || epoch !== state.ttsEpoch) return;
+          finished = true;
+          state.ttsPlaying = false;
+          state.lastTtsEndTime = Date.now();
+          drainTtsQueue();
+        };
+
+        utter.onend = done;
+        utter.onerror = done;
+        synth.speak(utter);
+      }
+
+      function stopSpeaking() {
+        const wasSpeaking = state.isSpeaking || state.ttsPlaying || state.ttsQueue.length > 0;
+        state.ttsEpoch += 1;
+        state.ttsQueue = [];
+        state.ttsPlaying = false;
+        state.isSpeaking = false;
+        state.shouldResumeMicAfterSpeak = false;
+        if (wasSpeaking) state.lastTtsEndTime = Date.now();
+        if (synth) synth.cancel();
+        updateOrbUI();
+        animateIdleWaves(state.isGenerating ? "thinking" : null);
+      }
+
+      // --- Self-Voice / Speaker Echo Detection ---
+      const ECHO_STOPWORDS = new Set([
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "to", "of",
+        "in", "on", "at", "by", "for", "with", "from", "as", "and", "or", "but",
+        "it", "its", "this", "that", "these", "those", "so", "if", "then", "than"
+      ]);
+
+      function normalizeWords(str) {
+        return str
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      function isSelfVoiceEcho(transcript, whileSpeaking = false) {
+        const spokenRef = `${state.lastSpokenText} ${state.currentAnswerSpeechText}`.trim();
+        if (!spokenRef) return false;
+        const sinceTtsMs = Date.now() - state.lastTtsEndTime;
+        if (!whileSpeaking && !state.isSpeaking && sinceTtsMs > 6000) return false;
+
+        const normInput = normalizeWords(transcript);
+        const normSpoken = normalizeWords(spokenRef);
+        if (!normInput || !normSpoken) return false;
+
+        if ((normInput.length >= 6 || normInput.includes(" ")) && normSpoken.includes(normInput)) {
+          return true;
+        }
+
+        const allInputWords = normInput.split(" ").filter(Boolean);
+        const contentWords = allInputWords.filter((w) => w.length > 2 && !ECHO_STOPWORDS.has(w));
+        const wordsToCheck = contentWords.length > 0 ? contentWords : allInputWords.filter((w) => w.length > 1);
+        if (wordsToCheck.length === 0) return true;
+
+        const spokenWords = normSpoken.split(" ").filter((w) => w.length > 1);
+        const spokenSet = new Set(spokenWords);
+        const spokenStems = new Set(spokenWords.filter((w) => w.length >= 4).map((w) => w.slice(0, 4)));
+
+        const matches = wordsToCheck.filter((w) => {
+          if (spokenSet.has(w)) return true;
+          if (w.length >= 4 && spokenStems.has(w.slice(0, 4))) return true;
+          return false;
+        }).length;
+
+        const threshold = whileSpeaking ? 0.45 : 0.65;
+        return matches / wordsToCheck.length >= threshold;
+      }
+
+      function hasRealUserInterrupt(transcript) {
+        const norm = normalizeWords(transcript);
+        if (!norm) return false;
+        if (/^(stop|wait|hold on|excuse me|pause|quiet|cancel|shut up)\b/.test(norm)) {
+          return true;
+        }
+        if (isSelfVoiceEcho(transcript, true)) {
+          return false;
+        }
+        const words = norm.split(" ").filter(Boolean);
+        const contentWords = words.filter((w) => w.length > 2 && !ECHO_STOPWORDS.has(w));
+        const isQuestionOpener = /^(what|how|why|when|where|who|which|explain|tell|compare|define|give|can|could|would|do|does)\b/.test(norm);
+        return contentWords.length >= 2 || (isQuestionOpener && words.length >= 2);
+      }
+
+      function isPureStopCommand(transcript) {
+        const norm = normalizeWords(transcript);
+        return /^(stop|stop talking|pause|quiet|be quiet|shut up|cancel|never mind|nevermind)$/.test(norm);
+      }
+
+      // --- Speech Recognition (STT) ---
+      function clearSilenceTimer() {
+        if (state.micSilenceTimer) {
+          clearTimeout(state.micSilenceTimer);
+          state.micSilenceTimer = null;
+        }
+      }
+
+      function clearPendingMicTimer() {
+        if (state.pendingMicTimer) {
+          clearTimeout(state.pendingMicTimer);
+          state.pendingMicTimer = null;
+        }
+      }
+
+      function stopBargeInOnly() {
+        if (!state.isBargeInListening) return;
+        state.isBargeInListening = false;
+        state.userStoppedMic = true;
+        clearPendingMicTimer();
+        const activeRec = state.recognition;
+        state.recognition = null;
+        if (activeRec) {
+          state.lastRecStopTime = Date.now();
+          try { activeRec.stop(); } catch {}
+        }
+      }
+
+      function startListening(opts = {}) {
+        const initialBargeIn = Boolean(opts.bargeInOnly);
+        if (!SpeechRecognition) {
+          if (!initialBargeIn) {
+            alert("Speech recognition is not supported in this browser. Please use Microsoft Edge or Google Chrome, or type your question below.");
+          }
+          return;
+        }
+        if (state.isListening) return;
+
+        if (!initialBargeIn && state.isBargeInListening) {
+          stopBargeInOnly();
+        }
+
+        const hadActiveAudio =
+          !initialBargeIn && (
+            state.isSpeaking ||
+            state.ttsPlaying ||
+            state.isGenerating ||
+            (Date.now() - state.lastTtsEndTime < 450)
+          );
+
+        if (!initialBargeIn) {
+          // Interrupt any active speech or generation (manual barge-in)
+          stopAllAudioAndGeneration();
+          clearPendingMicTimer();
+          state.userStoppedMic = false;
+          state.isBargeInListening = false;
+          state.isListening = true;
+          el.liveTranscript.textContent = hadActiveAudio
+            ? "Interrupted — listening for your question..."
+            : "Listening... (speak whenever ready)";
+          updateOrbUI();
+          animateIdleWaves("listening");
+        } else {
+          state.userStoppedMic = false;
+          state.isBargeInListening = true;
+        }
+
+        let bargeInMode = initialBargeIn;
+        let wasBargeInPromoted = false;
+        let resultCursor = 0;
+        let latestTranscript = "";
+        let fatalError = false;
+        let submitted = false;
+        let restartCount = 0;
+        let startRetries = 0;
+
+        const finishAndSend = () => {
+          clearSilenceTimer();
+          clearPendingMicTimer();
+          const manualStop = state.userStoppedMic;
+          const text = latestTranscript.trim();
+
+          if (bargeInMode) {
+            state.isBargeInListening = false;
+            state.recognition = null;
+            return;
+          }
+
+          // Reject speaker echo if not already verified by barge-in promotion
+          if (text && !wasBargeInPromoted && isSelfVoiceEcho(text, false)) {
+            latestTranscript = "";
+            if (!manualStop && !fatalError) {
+              el.liveTranscript.textContent = "Ignored speaker echo — listening for your question...";
+              return;
+            }
+            state.isListening = false;
+            const recEcho = state.recognition;
+            state.recognition = null;
+            if (recEcho) {
+              state.lastRecStopTime = Date.now();
+              try { recEcho.stop(); } catch {}
+            }
+            animateIdleWaves(null);
+            updateOrbUI();
+            el.liveTranscript.textContent = "Ignored speaker echo.";
+            return;
+          }
+
+          state.userStoppedMic = true;
+          state.isListening = false;
+          const activeRec = state.recognition;
+          state.recognition = null;
+          if (activeRec) {
+            state.lastRecStopTime = Date.now();
+            try { activeRec.stop(); } catch {}
+          }
+          animateIdleWaves(null);
+          updateOrbUI();
+
+          if (!fatalError) el.liveTranscript.textContent = "";
+          if (text && !submitted) {
+            submitted = true;
+            if (isPureStopCommand(text)) {
+              return;
+            }
+            sendQuestion(text, true);
+          }
+        };
+
+        const launchRecognizer = () => {
+          if (state.userStoppedMic) return;
+          if (!bargeInMode && !state.isListening) return;
+          if (bargeInMode && (!state.isBargeInListening || !state.isSpeaking)) return;
+
+          resultCursor = 0;
+          const rec = new SpeechRecognition();
+          rec.lang = "en-US";
+          rec.interimResults = true;
+          rec.continuous = true;
+          rec.maxAlternatives = 1;
+
+          rec.onstart = () => {
+            startRetries = 0;
+            restartCount = 0;
+          };
+
+          rec.onresult = (event) => {
+            if (bargeInMode && !state.isSpeaking) return;
+
+            let combined = "";
+            let highestFinalIdx = resultCursor - 1;
+            for (let i = resultCursor; i < event.results.length; i++) {
+              combined += event.results[i][0].transcript + " ";
+              if (event.results[i].isFinal) {
+                highestFinalIdx = i;
+              }
+            }
+            combined = combined.trim();
+
+            if (bargeInMode) {
+              if (!combined) return;
+              if (isSelfVoiceEcho(combined, true)) {
+                // Discard finalized speaker echo segments so they don't trigger later
+                if (highestFinalIdx >= resultCursor) {
+                  resultCursor = highestFinalIdx + 1;
+                }
+                return;
+              }
+              if (!hasRealUserInterrupt(combined)) {
+                return;
+              }
+
+              // Real human interrupt detected while AI is speaking!
+              bargeInMode = false;
+              wasBargeInPromoted = true;
+              state.isBargeInListening = false;
+              state.isListening = true;
+              state.userStoppedMic = false;
+              stopAllAudioAndGeneration({ keepBargeInRec: true });
+
+              restartCount = 0;
+              latestTranscript = combined;
+              el.liveTranscript.textContent = `Interrupted — Heard: "${latestTranscript}"`;
+              updateOrbUI();
+              animateIdleWaves("listening");
+
+              clearSilenceTimer();
+              state.micSilenceTimer = setTimeout(() => {
+                if (state.isListening && !state.userStoppedMic) {
+                  finishAndSend();
+                }
+              }, 1600);
+              return;
+            }
+
+            // Normal active listening mode: ignore audio during post-TTS tail if not a real interrupt
+            if (state.isSpeaking || (Date.now() - state.lastTtsEndTime < 350 && isSelfVoiceEcho(combined, true))) {
+              if (highestFinalIdx >= resultCursor) {
+                resultCursor = highestFinalIdx + 1;
+              }
+              return;
+            }
+
+            restartCount = 0;
+            latestTranscript = combined;
+            el.liveTranscript.textContent = latestTranscript
+              ? `Heard: "${latestTranscript}"`
+              : "Listening... (speak whenever ready)";
+
+            // Only start the auto-send silence timer after speech is detected
+            if (latestTranscript) {
+              clearSilenceTimer();
+              state.micSilenceTimer = setTimeout(() => {
+                if (state.isListening && !state.userStoppedMic) {
+                  finishAndSend();
+                }
+              }, 1600);
+            }
+          };
+
+          rec.onerror = (event) => {
+            if (bargeInMode) {
+              if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                fatalError = true;
+                state.isBargeInListening = false;
+              }
+              return;
+            }
+            if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+              fatalError = true;
+              el.liveTranscript.textContent = "Microphone permission blocked. Allow mic access in your browser address bar.";
+            } else if (event.error === "audio-capture") {
+              fatalError = true;
+              el.liveTranscript.textContent = "No microphone detected. Check your Windows audio input device.";
+            } else if (event.error === "network") {
+              fatalError = true;
+              el.liveTranscript.textContent = "Browser speech service network error. Use Chrome/Edge or type below.";
+            }
+          };
+
+          rec.onend = () => {
+            state.lastRecStopTime = Date.now();
+            if (submitted) return;
+
+            if (bargeInMode) {
+              if (!state.userStoppedMic && !fatalError && state.isSpeaking && state.isBargeInListening) {
+                restartCount += 1;
+                const backoff = Math.min(800, 220 + restartCount * 40);
+                clearPendingMicTimer();
+                state.pendingMicTimer = setTimeout(() => {
+                  state.pendingMicTimer = null;
+                  if (state.isBargeInListening && state.isSpeaking && !state.userStoppedMic && !fatalError) {
+                    launchRecognizer();
+                  }
+                }, backoff);
+                return;
+              }
+              state.isBargeInListening = false;
+              if (state.recognition === rec) state.recognition = null;
+              return;
+            }
+
+            // Keep listening if browser timed out on silence before user spoke or stopped
+            if (!state.userStoppedMic && !fatalError && !latestTranscript && restartCount < 15) {
+              restartCount += 1;
+              setTimeout(() => {
+                if (state.isListening && !state.userStoppedMic && !fatalError) {
+                  launchRecognizer();
+                }
+              }, 200);
+              return;
+            }
+
+            finishAndSend();
+          };
+
+          state.recognition = rec;
+          try {
+            rec.start();
+          } catch {
+            // Previous SpeechRecognition may still be closing in Chromium; retry cleanly
+            if (state.recognition === rec) state.recognition = null;
+            if (!state.userStoppedMic && startRetries < 6) {
+              startRetries += 1;
+              clearPendingMicTimer();
+              state.pendingMicTimer = setTimeout(() => {
+                state.pendingMicTimer = null;
+                launchRecognizer();
+              }, 300);
+            } else {
+              fatalError = true;
+              state.isBargeInListening = false;
+              state.isListening = false;
+              animateIdleWaves(null);
+              updateOrbUI();
+            }
+          }
+        };
+
+        // Ensure previous recognizer teardown or TTS speaker tail has settled before opening mic
+        const sinceRecStop = Date.now() - state.lastRecStopTime;
+        const recCooldown = sinceRecStop < 320 ? (320 - sinceRecStop) : 0;
+        const delayMs = Math.max(hadActiveAudio ? 420 : 0, recCooldown);
+        if (delayMs > 0) {
+          clearPendingMicTimer();
+          state.pendingMicTimer = setTimeout(() => {
+            state.pendingMicTimer = null;
+            launchRecognizer();
+          }, delayMs);
+        } else {
+          launchRecognizer();
+        }
+      }
+
+      function stopListening() {
+        clearSilenceTimer();
+        clearPendingMicTimer();
+        state.userStoppedMic = true;
+        state.isBargeInListening = false;
+        if (state.recognition) {
+          try { state.recognition.stop(); } catch {}
+        } else {
+          state.isListening = false;
+          animateIdleWaves(null);
+          updateOrbUI();
+        }
+      }
+
+      function stopAllAudioAndGeneration(opts = {}) {
+        state.requestEpoch += 1;
+        if (!opts.keepBargeInRec && state.isBargeInListening) {
+          stopBargeInOnly();
+        }
+        if (state.abortController) {
+          state.abortController.abort();
+          state.abortController = null;
+        }
+        state.isGenerating = false;
+        stopSpeaking();
+      }
+
+      // --- Safe Lightweight Markdown Renderer ---
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderMarkdown(md) {
+        const blocks = [];
+        let safe = md.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+          const idx = blocks.length;
+          blocks.push(`<pre><code>${escapeHtml(code.trimEnd())}</code></pre>`);
+          return `@@CODEBLOCK_${idx}@@`;
+        });
+
+        safe = escapeHtml(safe);
+        safe = safe.replace(/`([^`]+)`/g, "<code>$1</code>");
+        safe = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        safe = safe.replace(/^### (.+)$/gm, "<h3>$1</h3>");
+        safe = safe.replace(/^## (.+)$/gm, "<h2>$1</h2>");
+        safe = safe.replace(/^# (.+)$/gm, "<h1>$1</h1>");
+
+        // Paragraphs & line breaks
+        safe = safe
+          .split(/\n{2,}/)
+          .map((p) => {
+            if (p.startsWith("@@CODEBLOCK_") || /^<h[1-3]>/.test(p)) return p;
+            return `<p>${p.replace(/\n/g, "<br />")}</p>`;
+          })
+          .join("");
+
+        blocks.forEach((html, idx) => {
+          safe = safe.replace(`@@CODEBLOCK_${idx}@@`, html);
+        });
+        return safe;
+      }
+
+      // --- Chat Message Rendering ---
+      function appendMessage(role, initialText = "") {
+        if (el.emptyState) el.emptyState.style.display = "none";
+
+        const wrap = document.createElement("div");
+        wrap.className = `msg ${role}`;
+
+        const meta = document.createElement("div");
+        meta.className = "msg-meta";
+        meta.textContent = role === "user" ? "You" : `AI (${el.modelSelect.value || "qwen/qwen3-32b"})`;
+
+        const bubble = document.createElement("div");
+        bubble.className = "bubble";
+
+        const contentDiv = document.createElement("div");
+
+        contentDiv.innerHTML = role === "user"
+          ? `<p>${escapeHtml(initialText)}</p>`
+          : renderMarkdown(initialText);
+
+        bubble.appendChild(contentDiv);
+        wrap.appendChild(meta);
+        wrap.appendChild(bubble);
+
+        let actions = null;
+        if (role === "assistant") {
+          actions = document.createElement("div");
+          actions.className = "msg-actions";
+          const speakBtn = document.createElement("button");
+          speakBtn.className = "mini-btn";
+          speakBtn.textContent = "Replay Voice";
+          speakBtn.onclick = () => {
+            stopSpeaking();
+            enqueueSpeechSentence(wrap.dataset.rawText || "");
+          };
+          const copyBtn = document.createElement("button");
+          copyBtn.className = "mini-btn";
+          copyBtn.textContent = "Copy";
+          copyBtn.onclick = async () => {
+            await navigator.clipboard.writeText(wrap.dataset.rawText || "");
+            copyBtn.textContent = "Copied!";
+            setTimeout(() => (copyBtn.textContent = "Copy"), 1200);
+          };
+          actions.appendChild(speakBtn);
+          actions.appendChild(copyBtn);
+          wrap.appendChild(actions);
+        }
+
+        el.chatLog.appendChild(wrap);
+        el.chatLog.scrollTop = el.chatLog.scrollHeight;
+
+        return { wrap, bubble, contentDiv };
+      }
+
+      // Strip any thinking/reasoning blocks so only the final answer remains
+      function extractAnswerOnly(raw) {
+        let visible = raw
+          .replace(/<think>[\s\S]*?<\/think>/gi, "")
+          .replace(/^Thinking\.\.\.[\s\S]*?\.\.\.done thinking\.\s*/i, "");
+
+        // Strip everything up to closing </think> if <think> was prefilled outside stream
+        const closeIdx = visible.toLowerCase().lastIndexOf("</think>");
+        if (closeIdx !== -1) {
+          visible = visible.slice(closeIdx + 8);
+        }
+
+        // Hide incomplete <think> block while streaming
+        const openIdx = visible.toLowerCase().indexOf("<think>");
+        if (openIdx !== -1) {
+          visible = visible.slice(0, openIdx);
+        }
+
+        // Hide incomplete plain-text "Thinking..." block while streaming
+        if (/^Thinking\.\.\./i.test(visible.trimStart()) && !/\.\.\.done thinking\./i.test(visible)) {
+          return "";
+        }
+
+        return visible.trimStart();
+      }
+
+      // --- Send Question to Groq API ---
+      async function sendQuestion(prompt, fromVoice = false) {
+        const text = prompt.trim();
+        if (!text) return;
+
+        // Allow instant interruption if a previous answer is still streaming or speaking
+        if (state.isGenerating || state.isSpeaking) {
+          stopAllAudioAndGeneration();
+        }
+
+        const myEpoch = ++state.requestEpoch;
+        state.lastSpokenText = "";
+        state.currentAnswerSpeechText = "";
+        appendMessage("user", text);
+
+        state.messages.push({ role: "user", content: text });
+
+        const ui = appendMessage("assistant", "...");
+        state.isGenerating = true;
+        state.shouldResumeMicAfterSpeak = fromVoice || el.handsFreeToggle.checked;
+        state.speechBuffer = "";
+        state.abortController = new AbortController();
+        updateOrbUI();
+        animateIdleWaves("thinking");
+
+        if (state.apiBase === null) {
+          const ok = await checkGroq();
+          if (myEpoch !== state.requestEpoch) return;
+          if (!ok || state.apiBase === null) {
+            ui.contentDiv.innerHTML = `<p style="color: var(--danger);">${escapeHtml(formatConnectionError())}</p>`;
+            state.isGenerating = false;
+            state.abortController = null;
+            updateOrbUI();
+            animateIdleWaves(null);
+            return;
+          }
+        }
+
+        const model = el.modelSelect.value || "qwen/qwen3-32b";
+        const personaKey = el.personaSelect.value;
+        const systemPrompt = PERSONAS[personaKey] || PERSONAS.concise;
+        const url = `${state.apiBase}/api/chat`;
+
+        const payload = {
+          model,
+          stream: true,
+          temperature: 0.6,
+          max_tokens: personaKey === "deep" ? 700 : 320,
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...state.messages.slice(-12)
+          ]
+        };
+
+        let rawContent = "";
+        let spokenIndex = 0;
+
+        try {
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: state.abortController.signal
+          });
+
+          if (!response.ok) {
+            const errTxt = await response.text();
+            throw new Error(errTxt || `HTTP ${response.status}`);
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done || myEpoch !== state.requestEpoch) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed || !trimmed.startsWith("data:")) continue;
+              const dataPart = trimmed.slice(5).trim();
+              if (dataPart === "[DONE]") continue;
+
+              let obj;
+              try {
+                obj = JSON.parse(dataPart);
+              } catch {
+                continue;
+              }
+
+              if (obj.error) {
+                throw new Error(obj.error.message || JSON.stringify(obj.error));
+              }
+
+              const delta = obj.choices?.[0]?.delta?.content;
+              if (typeof delta === "string" && delta) {
+                rawContent += delta;
+              }
+
+              const visible = extractAnswerOnly(rawContent);
+
+              if (visible) {
+                ui.contentDiv.innerHTML = renderMarkdown(visible);
+                ui.wrap.dataset.rawText = visible;
+
+                // Stream complete sentences to speech synthesis
+                while (true) {
+                  const unspoken = visible.slice(spokenIndex);
+                  const sentenceMatch = unspoken.match(/^([\s\S]*?[.!?](?:\s+|$)|[\s\S]*?\n)/);
+                  if (!sentenceMatch || sentenceMatch[1].trim().length <= 12) break;
+                  enqueueSpeechSentence(sentenceMatch[1]);
+                  spokenIndex += sentenceMatch[1].length;
+                }
+              }
+
+              el.chatLog.scrollTop = el.chatLog.scrollHeight;
+            }
+          }
+
+          if (myEpoch !== state.requestEpoch) return;
+
+          const finalVisible = extractAnswerOnly(rawContent) || "(No response returned)";
+          ui.contentDiv.innerHTML = renderMarkdown(finalVisible);
+          ui.wrap.dataset.rawText = finalVisible;
+          state.messages.push({ role: "assistant", content: finalVisible });
+
+          // Speak any remaining tail text
+          const remaining = finalVisible.slice(spokenIndex).trim();
+          if (remaining) {
+            enqueueSpeechSentence(remaining);
+          } else if (!state.isSpeaking && state.shouldResumeMicAfterSpeak && el.handsFreeToggle.checked && !el.ttsToggle.checked) {
+            state.shouldResumeMicAfterSpeak = false;
+          }
+        } catch (err) {
+          if (err.name === "AbortError") {
+            const partial = ui.wrap.dataset.rawText || "(Interrupted)";
+            ui.contentDiv.innerHTML = renderMarkdown(partial);
+          } else if (myEpoch === state.requestEpoch) {
+            if (state.messages.length && state.messages[state.messages.length - 1].role === "user") {
+              state.messages.pop();
+            }
+            const friendly = formatConnectionError(err);
+            ui.contentDiv.innerHTML = `<p style="color: var(--danger);">Error: ${escapeHtml(friendly)}</p>`;
+            el.apiBannerText.innerHTML = escapeHtml(friendly);
+            el.apiBanner.classList.add("show");
+          }
+        } finally {
+          if (myEpoch === state.requestEpoch) {
+            state.isGenerating = false;
+            state.abortController = null;
+            updateOrbUI();
+            if (!state.isSpeaking) {
+              animateIdleWaves(null);
+            }
+          }
+        }
+      }
+
+      // --- Event Listeners ---
+      el.orbBtn.addEventListener("click", () => {
+        if (state.isListening) {
+          stopListening();
+        } else if (state.isGenerating || state.isSpeaking) {
+          startListening(); // Barge-in
+        } else {
+          startListening();
+        }
+      });
+
+      el.micBtn.addEventListener("click", () => {
+        if (state.isListening) stopListening();
+        else startListening();
+      });
+
+      el.chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const val = el.textInput.value;
+        if (!val.trim()) return;
+        el.textInput.value = "";
+        sendQuestion(val, false);
+      });
+
+      el.abortBtn.addEventListener("click", stopAllAudioAndGeneration);
+      el.stopAudioBtn.addEventListener("click", stopAllAudioAndGeneration);
+
+      el.clearChatBtn.addEventListener("click", () => {
+        stopAllAudioAndGeneration();
+        state.messages = [];
+        el.chatLog.innerHTML = "";
+        if (el.emptyState) {
+          el.emptyState.style.display = "flex";
+          el.chatLog.appendChild(el.emptyState);
+        }
+      });
+
+      el.modelSelect.addEventListener("change", () => {
+        el.activeModelPill.textContent = `Model: ${el.modelSelect.value}`;
+      });
+
+      el.rateRange.addEventListener("input", () => {
+        el.rateValue.textContent = `${parseFloat(el.rateRange.value).toFixed(2)}x`;
+      });
+
+      el.ttsToggle.addEventListener("change", () => {
+        if (!el.ttsToggle.checked) stopSpeaking();
+      });
+
+      el.refreshBtn.addEventListener("click", checkGroq);
+      el.bannerRetryBtn.addEventListener("click", checkGroq);
+
+      el.menuToggleBtn.addEventListener("click", () => {
+        el.sidebar.classList.toggle("open");
+      });
+
+      document.querySelectorAll(".starter-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const q = btn.getAttribute("data-q");
+          if (q) sendQuestion(q, false);
+        });
+      });
+
+      // Spacebar push/toggle voice when not focused on an input
+      window.addEventListener("keydown", (e) => {
+        if (e.code !== "Space") return;
+        const tag = document.activeElement?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        e.preventDefault();
+        if (state.isListening) stopListening();
+        else startListening();
+      });
+
+      // --- Init ---
+      const sttOk = Boolean(SpeechRecognition);
+      const ttsOk = Boolean(synth);
+      el.speechSupportPill.textContent = `STT: ${sttOk ? "Ready" : "Unavailable"} · TTS: ${ttsOk ? "Ready" : "Unavailable"}`;
+
+      if (synth) {
+        loadVoices();
+        synth.onvoiceschanged = loadVoices;
+      }
+
+      updateOrbUI();
+      checkGroq();
+    })();
+  </script>
+</body>
+</html>
