@@ -746,9 +746,9 @@
           <input type="checkbox" id="autoInterruptToggle" checked />
         </label>
 
-        <label class="toggle-row" title="Automatically start listening again after Qwen3 finishes speaking (best with headphones)">
-          <span>Hands-Free Auto-Listen</span>
-          <input type="checkbox" id="handsFreeToggle" />
+        <label class="toggle-row" title="Automatically resume listening after each answer while mic is turned on">
+          <span>Keep Mic Active After Answers</span>
+          <input type="checkbox" id="handsFreeToggle" checked />
         </label>
       </div>
 
@@ -795,8 +795,8 @@
             </svg>
           </button>
           <div class="orb-info">
-            <div class="orb-state" id="orbState">Ready — Ask an AI Question</div>
-            <div class="orb-hint" id="orbHint">Click the glowing mic orb or type below.</div>
+            <div class="orb-state" id="orbState">Tap to Talk</div>
+            <div class="orb-hint" id="orbHint">Click once to keep microphone active until you turn it off.</div>
             <div class="wave-bars" id="waveBars">
               <div class="wave-bar"></div>
               <div class="wave-bar"></div>
@@ -925,6 +925,7 @@
         apiBase: null,
         usingProxy: false,
         messages: [],
+        callActive: false,
         isListening: false,
         isBargeInListening: false,
         isGenerating: false,
@@ -936,11 +937,15 @@
         userStoppedMic: false,
         micSilenceTimer: null,
         pendingMicTimer: null,
+        resumeMicTimer: null,
         waveRaf: null,
         ttsQueue: [],
         ttsPlaying: false,
         ttsEpoch: 0,
         lastSpokenText: "",
+        activeUtteranceText: "",
+        recentUtterances: [],
+        spokenHistory: "",
         currentAnswerSpeechText: "",
         lastTtsEndTime: 0,
         speechBuffer: "",
@@ -990,29 +995,35 @@
       // --- Orb & Visual State ---
       function updateOrbUI() {
         el.orbBtn.classList.remove("listening", "thinking", "speaking");
-        el.micBtn.classList.toggle("active", state.isListening);
+        el.micBtn.classList.toggle("active", state.callActive || state.isListening);
         el.abortBtn.style.display = (state.isGenerating || state.isSpeaking) ? "grid" : "none";
         el.sendBtn.disabled = false;
         el.sendBtn.textContent = (state.isGenerating || state.isSpeaking) ? "Interrupt" : "Ask Qwen3";
 
         if (state.isListening) {
           el.orbBtn.classList.add("listening");
-          el.orbState.textContent = "Listening...";
-          el.orbHint.textContent = "Speak your question. Click orb or pause 1.6s after speaking to send.";
+          el.orbState.textContent = "Mic ON — Listening...";
+          el.orbHint.textContent = "Speak your question. Click orb once to turn mic off.";
         } else if (state.isGenerating) {
           el.orbBtn.classList.add("thinking");
-          el.orbState.textContent = "Answering...";
-          el.orbHint.textContent = "Streaming answer — click orb, press Space, or type to interrupt.";
+          el.orbState.textContent = state.callActive ? "Answering... (Mic ON)" : "Answering...";
+          el.orbHint.textContent = (state.callActive && el.autoInterruptToggle.checked)
+            ? "Speak anytime to interrupt, or click orb / press Space to interrupt now."
+            : "Streaming answer — click orb, press Space, or type to interrupt.";
         } else if (state.isSpeaking) {
           el.orbBtn.classList.add("speaking");
-          el.orbState.textContent = "Speaking answer...";
+          el.orbState.textContent = state.callActive ? "Speaking... (Mic ON)" : "Speaking answer...";
           el.orbHint.textContent = el.autoInterruptToggle.checked
-            ? "Speak anytime to auto-interrupt with a new question (own voice ignored)."
-            : "Click orb, press Space, or type to interrupt with a new question.";
+            ? "Speak anytime to auto-interrupt, or click orb / press Space to interrupt now."
+            : "Click orb, press Space, or type to interrupt.";
+        } else if (state.callActive) {
+          el.orbBtn.classList.add("listening");
+          el.orbState.textContent = "Mic ON — Ready";
+          el.orbHint.textContent = "Listening stays active. Click orb to turn mic off.";
         } else {
-          el.orbState.textContent = "Ready — Ask an AI Question";
+          el.orbState.textContent = "Tap to Talk";
           el.orbHint.textContent = SpeechRecognition
-            ? "Click the glowing mic orb or press Space to speak."
+            ? "Click once to turn microphone ON (stays active until you turn it off)."
             : "Voice input requires Chrome/Edge; you can type questions below.";
         }
       }
@@ -1154,18 +1165,36 @@
           const trimmed = c.trim();
           if (trimmed) {
             state.ttsQueue.push(trimmed);
-            state.currentAnswerSpeechText = `${state.currentAnswerSpeechText} ${trimmed}`.trim().slice(-2400);
           }
         });
         drainTtsQueue();
+      }
+
+      function clearResumeMicTimer() {
+        if (state.resumeMicTimer) {
+          clearTimeout(state.resumeMicTimer);
+          state.resumeMicTimer = null;
+        }
+      }
+
+      function scheduleContinuousResume(delayMs = 700) {
+        clearResumeMicTimer();
+        if (!state.callActive || !el.handsFreeToggle.checked || !SpeechRecognition) return;
+        state.resumeMicTimer = setTimeout(() => {
+          state.resumeMicTimer = null;
+          if (state.callActive && el.handsFreeToggle.checked && !state.isListening && !state.isSpeaking && !state.isGenerating) {
+            startListening();
+          }
+        }, delayMs);
       }
 
       function drainTtsQueue() {
         if (!synth || state.ttsPlaying) return;
         if (state.ttsQueue.length === 0) {
           state.isSpeaking = false;
+          state.activeUtteranceText = "";
           state.lastTtsEndTime = Date.now();
-          if (state.isBargeInListening) {
+          if (state.isBargeInListening && !state.isGenerating) {
             stopBargeInOnly();
           }
           updateOrbUI();
@@ -1173,14 +1202,12 @@
 
           if (
             !state.isGenerating &&
-            state.shouldResumeMicAfterSpeak &&
-            el.handsFreeToggle.checked &&
+            (state.callActive || (state.shouldResumeMicAfterSpeak && el.handsFreeToggle.checked)) &&
             SpeechRecognition &&
             !state.isListening
           ) {
             state.shouldResumeMicAfterSpeak = false;
-            // Wait 700ms after TTS ends so speaker echo decays before opening mic
-            setTimeout(() => startListening(), 700);
+            scheduleContinuousResume(1100);
           }
           return;
         }
@@ -1189,7 +1216,14 @@
         const epoch = state.ttsEpoch;
         state.ttsPlaying = true;
         state.isSpeaking = true;
-        state.lastSpokenText = `${state.lastSpokenText} ${nextText}`.trim().slice(-1400);
+        state.activeUtteranceText = nextText;
+        state.recentUtterances.push(nextText);
+        if (state.recentUtterances.length > 8) {
+          state.recentUtterances.shift();
+        }
+        state.spokenHistory = `${state.spokenHistory} ${nextText}`.trim().slice(-2200);
+        state.lastSpokenText = state.recentUtterances.join(" ").slice(-900);
+        state.currentAnswerSpeechText = state.spokenHistory;
         updateOrbUI();
         animateIdleWaves("speaking");
 
@@ -1214,6 +1248,7 @@
           if (finished || epoch !== state.ttsEpoch) return;
           finished = true;
           state.ttsPlaying = false;
+          state.activeUtteranceText = "";
           state.lastTtsEndTime = Date.now();
           drainTtsQueue();
         };
@@ -1229,6 +1264,7 @@
         state.ttsQueue = [];
         state.ttsPlaying = false;
         state.isSpeaking = false;
+        state.activeUtteranceText = "";
         state.shouldResumeMicAfterSpeak = false;
         if (wasSpeaking) state.lastTtsEndTime = Date.now();
         if (synth) synth.cancel();
@@ -1238,10 +1274,20 @@
 
       // --- Self-Voice / Speaker Echo Detection ---
       const ECHO_STOPWORDS = new Set([
-        "a", "an", "the", "is", "are", "was", "were", "be", "been", "to", "of",
-        "in", "on", "at", "by", "for", "with", "from", "as", "and", "or", "but",
-        "it", "its", "this", "that", "these", "those", "so", "if", "then", "than"
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "to", "of",
+        "in", "on", "at", "by", "for", "with", "from", "as", "and", "or", "but", "not",
+        "it", "its", "this", "that", "these", "those", "so", "if", "then", "than",
+        "i", "me", "my", "we", "our", "you", "your", "yours", "he", "she", "his", "her",
+        "they", "their", "them", "what", "how", "why", "when", "where", "who", "which",
+        "can", "could", "would", "should", "will", "shall", "may", "might", "must",
+        "do", "does", "did", "have", "has", "had", "more", "most", "some", "any", "all",
+        "one", "two", "about", "into", "over", "after", "before", "between", "like",
+        "just", "very", "also", "only", "even", "still", "here", "there", "now", "well",
+        "please", "yes", "no"
       ]);
+
+      const INTERRUPT_CUE_RE = /^(stop|wait|hold on|hang on|excuse me|one second|pause|quiet|cancel|shut up|hey qwen|new question)\b/;
+      const QUESTION_OPENER_RE = /^(what|how|why|when|where|who|which|explain|tell|compare|define|give|can|could|would|clarify|elaborate|repeat)\b/;
 
       function normalizeWords(str) {
         return str
@@ -1251,57 +1297,182 @@
           .trim();
       }
 
-      function isSelfVoiceEcho(transcript, whileSpeaking = false) {
-        const spokenRef = `${state.lastSpokenText} ${state.currentAnswerSpeechText}`.trim();
-        if (!spokenRef) return false;
-        const sinceTtsMs = Date.now() - state.lastTtsEndTime;
-        if (!whileSpeaking && !state.isSpeaking && sinceTtsMs > 6000) return false;
+      function bigramSimilarity(a, b) {
+        if (a === b) return 1;
+        if (a.length < 4 || b.length < 4) return 0;
+        const bigramsA = new Map();
+        for (let i = 0; i < a.length - 1; i++) {
+          const bg = a.slice(i, i + 2);
+          bigramsA.set(bg, (bigramsA.get(bg) || 0) + 1);
+        }
+        let overlap = 0;
+        for (let i = 0; i < b.length - 1; i++) {
+          const bg = b.slice(i, i + 2);
+          const count = bigramsA.get(bg) || 0;
+          if (count > 0) {
+            overlap += 1;
+            bigramsA.set(bg, count - 1);
+          }
+        }
+        return (2 * overlap) / (a.length - 1 + (b.length - 1));
+      }
 
-        const normInput = normalizeWords(transcript);
+      function buildSpokenMatcher(spokenRef) {
         const normSpoken = normalizeWords(spokenRef);
-        if (!normInput || !normSpoken) return false;
+        const spokenWords = normSpoken ? normSpoken.split(" ").filter((w) => w.length > 2) : [];
+        const spokenSet = new Set(spokenWords);
+        const spokenStems6 = new Set(spokenWords.filter((w) => w.length >= 6).map((w) => w.slice(0, 6)));
+        const matchesWord = (w) => {
+          if (spokenSet.has(w)) return true;
+          if (w.endsWith("s") && w.length > 3 && spokenSet.has(w.slice(0, -1))) return true;
+          if (spokenSet.has(`${w}s`)) return true;
+          if (w.length >= 6 && spokenStems6.has(w.slice(0, 6))) return true;
+          if (w.length >= 5) {
+            for (const sw of spokenWords) {
+              if (Math.abs(sw.length - w.length) <= 3 && bigramSimilarity(w, sw) >= 0.74) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+        return { normSpoken, matchesWord };
+      }
 
-        if ((normInput.length >= 6 || normInput.includes(" ")) && normSpoken.includes(normInput)) {
+      function analyzeTranscriptAgainstSpoken(transcript) {
+        const recentRef = `${state.activeUtteranceText} ${state.lastSpokenText}`.trim();
+        const fullRef = `${state.activeUtteranceText} ${state.spokenHistory || state.lastSpokenText}`.trim();
+        const normInput = normalizeWords(transcript);
+        const inputWords = normInput ? normInput.split(" ").filter(Boolean) : [];
+        const contentWords = inputWords.filter((w) => w.length > 2 && !ECHO_STOPWORDS.has(w));
+        const recentMatcher = buildSpokenMatcher(recentRef);
+        const normFull = normalizeWords(fullRef);
+        const matches = contentWords.filter(recentMatcher.matchesWord).length;
+        const novelCount = contentWords.length - matches;
+        return {
+          recentRef,
+          fullRef,
+          normInput,
+          normFull,
+          normRecent: recentMatcher.normSpoken,
+          inputWords,
+          contentWords,
+          matches,
+          novelCount,
+          matchesWord: recentMatcher.matchesWord
+        };
+      }
+
+      function isSelfVoiceEcho(transcript, whileSpeaking = false) {
+        const info = analyzeTranscriptAgainstSpoken(transcript);
+        if (!info.fullRef || !info.normInput) return false;
+
+        const sinceTtsMs = Date.now() - state.lastTtsEndTime;
+        if (!whileSpeaking && !state.isSpeaking && sinceTtsMs > 2800) return false;
+
+        // Explicit interrupt cues are user speech unless the AI literally just spoke that exact phrase
+        if (INTERRUPT_CUE_RE.test(info.normInput) && !info.normFull.includes(info.normInput)) {
+          return false;
+        }
+
+        // Contiguous multi-word match against spoken TTS audio is genuine speaker echo
+        if ((info.inputWords.length >= 2 || info.normInput.length >= 6) && info.normFull.includes(info.normInput)) {
           return true;
         }
 
-        const allInputWords = normInput.split(" ").filter(Boolean);
-        const contentWords = allInputWords.filter((w) => w.length > 2 && !ECHO_STOPWORDS.has(w));
-        const wordsToCheck = contentWords.length > 0 ? contentWords : allInputWords.filter((w) => w.length > 1);
-        if (wordsToCheck.length === 0) return true;
+        if (info.contentWords.length === 0) {
+          return whileSpeaking || sinceTtsMs < 1500;
+        }
 
-        const spokenWords = normSpoken.split(" ").filter((w) => w.length > 1);
-        const spokenSet = new Set(spokenWords);
-        const spokenStems = new Set(spokenWords.filter((w) => w.length >= 4).map((w) => w.slice(0, 4)));
+        if (whileSpeaking || state.isSpeaking || sinceTtsMs < 1500) {
+          if (info.contentWords.length <= 2) {
+            return info.matches >= 1;
+          }
+          // Allow follow-up questions with >= 2 brand new content words unless majority is echo
+          if (info.novelCount >= 2 && info.matches / info.contentWords.length < 0.60) {
+            return false;
+          }
+          return info.matches / info.contentWords.length >= 0.45;
+        }
 
-        const matches = wordsToCheck.filter((w) => {
-          if (spokenSet.has(w)) return true;
-          if (w.length >= 4 && spokenStems.has(w.slice(0, 4))) return true;
-          return false;
-        }).length;
-
-        const threshold = whileSpeaking ? 0.45 : 0.65;
-        return matches / wordsToCheck.length >= threshold;
+        return info.matches >= 2 && info.matches / info.contentWords.length >= 0.65;
       }
 
-      function hasRealUserInterrupt(transcript) {
-        const norm = normalizeWords(transcript);
-        if (!norm) return false;
-        if (/^(stop|wait|hold on|excuse me|pause|quiet|cancel|shut up)\b/.test(norm)) {
+      function hasRealUserInterrupt(transcript, isFinalResult = false) {
+        const info = analyzeTranscriptAgainstSpoken(transcript);
+        if (!info.normInput) return false;
+
+        if (INTERRUPT_CUE_RE.test(info.normInput) && !info.normFull.includes(info.normInput)) {
           return true;
+        }
+        if (isFinalResult && info.inputWords.length === 1 && /^(why|explain|continue|elaborate|repeat|clarify)$/.test(info.normInput)) {
+          const spokenTokens = info.normFull ? info.normFull.split(" ") : [];
+          if (!spokenTokens.includes(info.normInput)) {
+            return true;
+          }
         }
         if (isSelfVoiceEcho(transcript, true)) {
           return false;
         }
-        const words = norm.split(" ").filter(Boolean);
-        const contentWords = words.filter((w) => w.length > 2 && !ECHO_STOPWORDS.has(w));
-        const isQuestionOpener = /^(what|how|why|when|where|who|which|explain|tell|compare|define|give|can|could|would|do|does)\b/.test(norm);
-        return contentWords.length >= 2 || (isQuestionOpener && words.length >= 2);
+
+        const isQuestionOpener = QUESTION_OPENER_RE.test(info.normInput);
+        if (info.novelCount >= 2 && (isFinalResult || info.inputWords.length >= 3)) {
+          return true;
+        }
+        if (isQuestionOpener && info.inputWords.length >= 3 && info.novelCount >= 1 && info.matches === 0) {
+          return true;
+        }
+        return isFinalResult && (info.novelCount >= 2 || (isQuestionOpener && info.inputWords.length >= 2 && info.novelCount >= 1));
+      }
+
+      function extractUserInterruptText(rawText) {
+        const trimmed = rawText.trim();
+        if (!trimmed) return { text: "", skippedWords: 0 };
+
+        const normFull = normalizeWords(`${state.activeUtteranceText} ${state.spokenHistory || state.lastSpokenText}`);
+        const normTrimmed = normalizeWords(trimmed);
+        if (INTERRUPT_CUE_RE.test(normTrimmed) && !normFull.includes(normTrimmed)) {
+          return { text: trimmed, skippedWords: 0 };
+        }
+
+        // Check for an interrupt cue spoken right after AI speaker bleed in the same STT segment
+        const rawWords = trimmed.split(/\s+/);
+        for (let i = 1; i < rawWords.length; i++) {
+          const tail = rawWords.slice(i).join(" ");
+          const tailNorm = normalizeWords(tail);
+          if (INTERRUPT_CUE_RE.test(tailNorm) && !normFull.includes(tailNorm.split(" ").slice(0, 3).join(" "))) {
+            return { text: tail, skippedWords: i };
+          }
+        }
+
+        // If segment starts with speaker echo followed by a user question, strip only the leading echo prefix
+        const matcher = buildSpokenMatcher(`${state.activeUtteranceText} ${state.lastSpokenText}`);
+        let prefixHasEcho = false;
+        for (let i = 0; i < rawWords.length - 1; i++) {
+          const nw = normalizeWords(rawWords[i]);
+          if (nw.length > 2 && !ECHO_STOPWORDS.has(nw) && matcher.matchesWord(nw)) {
+            prefixHasEcho = true;
+          }
+          if (!prefixHasEcho) continue;
+
+          const nextWord = normalizeWords(rawWords[i + 1]);
+          const nextIsBoundary =
+            QUESTION_OPENER_RE.test(nextWord) ||
+            (nextWord.length > 2 && !ECHO_STOPWORDS.has(nextWord) && !matcher.matchesWord(nextWord));
+          if (!nextIsBoundary) continue;
+
+          const tail = rawWords.slice(i + 1).join(" ");
+          if (hasRealUserInterrupt(tail, true)) {
+            return { text: tail, skippedWords: i + 1 };
+          }
+        }
+
+        return { text: trimmed, skippedWords: 0 };
       }
 
       function isPureStopCommand(transcript) {
         const norm = normalizeWords(transcript);
-        return /^(stop|stop talking|pause|quiet|be quiet|shut up|cancel|never mind|nevermind)$/.test(norm);
+        return /^(stop|stop talking|wait|hold on|hang on|excuse me|one second|pause|quiet|be quiet|shut up|cancel|never mind|nevermind)$/.test(norm);
       }
 
       // --- Speech Recognition (STT) ---
@@ -1356,6 +1527,7 @@
 
         if (!initialBargeIn) {
           // Interrupt any active speech or generation (manual barge-in)
+          clearResumeMicTimer();
           stopAllAudioAndGeneration();
           clearPendingMicTimer();
           state.userStoppedMic = false;
@@ -1363,7 +1535,7 @@
           state.isListening = true;
           el.liveTranscript.textContent = hadActiveAudio
             ? "Interrupted — listening for your question..."
-            : "Listening... (speak whenever ready)";
+            : "Mic ON — listening for your question...";
           updateOrbUI();
           animateIdleWaves("listening");
         } else {
@@ -1374,11 +1546,15 @@
         let bargeInMode = initialBargeIn;
         let wasBargeInPromoted = false;
         let resultCursor = 0;
+        let promotedSegSkipWords = 0;
         let latestTranscript = "";
         let fatalError = false;
         let submitted = false;
         let restartCount = 0;
         let startRetries = 0;
+
+        const isBargeInAllowed = () =>
+          el.autoInterruptToggle.checked && (state.isSpeaking || (state.isGenerating && state.callActive));
 
         const finishAndSend = () => {
           clearSilenceTimer();
@@ -1427,18 +1603,24 @@
           if (text && !submitted) {
             submitted = true;
             if (isPureStopCommand(text)) {
+              if (state.callActive && el.handsFreeToggle.checked) {
+                scheduleContinuousResume(500);
+              }
               return;
             }
             sendQuestion(text, true);
+          } else if (!text && state.callActive && !fatalError && el.handsFreeToggle.checked && !state.isSpeaking && !state.isGenerating) {
+            scheduleContinuousResume(350);
           }
         };
 
         const launchRecognizer = () => {
           if (state.userStoppedMic) return;
           if (!bargeInMode && !state.isListening) return;
-          if (bargeInMode && (!state.isBargeInListening || !state.isSpeaking)) return;
+          if (bargeInMode && (!state.isBargeInListening || !isBargeInAllowed())) return;
 
           resultCursor = 0;
+          promotedSegSkipWords = 0;
           const rec = new SpeechRecognition();
           rec.lang = "en-US";
           rec.interimResults = true;
@@ -1451,41 +1633,82 @@
           };
 
           rec.onresult = (event) => {
-            if (bargeInMode && !state.isSpeaking) return;
-
-            let combined = "";
-            let highestFinalIdx = resultCursor - 1;
-            for (let i = resultCursor; i < event.results.length; i++) {
-              combined += event.results[i][0].transcript + " ";
-              if (event.results[i].isFinal) {
-                highestFinalIdx = i;
-              }
-            }
-            combined = combined.trim();
+            if (bargeInMode && !isBargeInAllowed()) return;
 
             if (bargeInMode) {
-              if (!combined) return;
-              if (isSelfVoiceEcho(combined, true)) {
-                // Discard finalized speaker echo segments so they don't trigger later
-                if (highestFinalIdx >= resultCursor) {
-                  resultCursor = highestFinalIdx + 1;
+              let firstUserIdx = resultCursor;
+              let firstSegExtracted = null;
+              while (firstUserIdx < event.results.length) {
+                const seg = event.results[firstUserIdx][0].transcript.trim();
+                const extracted = extractUserInterruptText(seg);
+                if (!extracted.text || !hasRealUserInterrupt(extracted.text, event.results[firstUserIdx].isFinal)) {
+                  // Only advance past confirmed echo if finalized; otherwise check if later segments start user speech
+                  const segNorm = normalizeWords(seg);
+                  if (seg && (INTERRUPT_CUE_RE.test(segNorm) || !isSelfVoiceEcho(seg, true))) {
+                    firstSegExtracted = extracted;
+                    break;
+                  }
+                  if (event.results[firstUserIdx].isFinal) {
+                    resultCursor = firstUserIdx + 1;
+                  }
+                  firstUserIdx += 1;
+                } else {
+                  firstSegExtracted = extracted;
+                  break;
                 }
-                return;
               }
-              if (!hasRealUserInterrupt(combined)) {
+
+              let candidate = "";
+              let hasFinalCandidate = false;
+              let skippedWordsForFirst = firstSegExtracted ? firstSegExtracted.skippedWords : 0;
+              for (let i = firstUserIdx; i < event.results.length; i++) {
+                let part = event.results[i][0].transcript.trim();
+                if (i === firstUserIdx && skippedWordsForFirst > 0) {
+                  part = part.split(/\s+/).slice(skippedWordsForFirst).join(" ");
+                }
+                if (part) candidate += part + " ";
+                if (event.results[i].isFinal) {
+                  hasFinalCandidate = true;
+                }
+              }
+              candidate = candidate.trim();
+              if (!candidate) return;
+
+              if (skippedWordsForFirst === 0) {
+                const extractedAll = extractUserInterruptText(candidate);
+                if (extractedAll.skippedWords > 0 && extractedAll.text) {
+                  let remainingSkip = extractedAll.skippedWords;
+                  while (firstUserIdx < event.results.length && remainingSkip > 0) {
+                    const segWordCount = event.results[firstUserIdx][0].transcript.trim().split(/\s+/).filter(Boolean).length;
+                    if (remainingSkip >= segWordCount) {
+                      remainingSkip -= segWordCount;
+                      firstUserIdx += 1;
+                    } else {
+                      break;
+                    }
+                  }
+                  skippedWordsForFirst = remainingSkip;
+                  candidate = extractedAll.text;
+                }
+              }
+
+              if (!hasRealUserInterrupt(candidate, hasFinalCandidate)) {
                 return;
               }
 
-              // Real human interrupt detected while AI is speaking!
+              // Real human interrupt detected while AI is speaking or generating!
+              resultCursor = firstUserIdx;
+              promotedSegSkipWords = skippedWordsForFirst;
               bargeInMode = false;
               wasBargeInPromoted = true;
+              state.callActive = true;
               state.isBargeInListening = false;
               state.isListening = true;
               state.userStoppedMic = false;
               stopAllAudioAndGeneration({ keepBargeInRec: true });
 
               restartCount = 0;
-              latestTranscript = combined;
+              latestTranscript = candidate;
               el.liveTranscript.textContent = `Interrupted — Heard: "${latestTranscript}"`;
               updateOrbUI();
               animateIdleWaves("listening");
@@ -1499,8 +1722,22 @@
               return;
             }
 
-            // Normal active listening mode: ignore audio during post-TTS tail if not a real interrupt
-            if (state.isSpeaking || (Date.now() - state.lastTtsEndTime < 350 && isSelfVoiceEcho(combined, true))) {
+            let combined = "";
+            let highestFinalIdx = resultCursor - 1;
+            for (let i = resultCursor; i < event.results.length; i++) {
+              let segText = event.results[i][0].transcript.trim();
+              if (i === resultCursor && promotedSegSkipWords > 0) {
+                segText = segText.split(/\s+/).slice(promotedSegSkipWords).join(" ");
+              }
+              if (segText) combined += segText + " ";
+              if (event.results[i].isFinal) {
+                highestFinalIdx = i;
+              }
+            }
+            combined = combined.trim();
+
+            // Normal active listening mode: ignore audio during post-TTS tail if not already promoted
+            if (state.isSpeaking || (!wasBargeInPromoted && Date.now() - state.lastTtsEndTime < 1400 && isSelfVoiceEcho(combined, true))) {
               if (highestFinalIdx >= resultCursor) {
                 resultCursor = highestFinalIdx + 1;
               }
@@ -1526,20 +1763,25 @@
 
           rec.onerror = (event) => {
             if (bargeInMode) {
-              if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+              if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
                 fatalError = true;
+                state.callActive = false;
                 state.isBargeInListening = false;
+                updateOrbUI();
               }
               return;
             }
             if (event.error === "not-allowed" || event.error === "service-not-allowed") {
               fatalError = true;
+              state.callActive = false;
               el.liveTranscript.textContent = "Microphone permission blocked. Allow mic access in your browser address bar.";
             } else if (event.error === "audio-capture") {
               fatalError = true;
+              state.callActive = false;
               el.liveTranscript.textContent = "No microphone detected. Check your Windows audio input device.";
             } else if (event.error === "network") {
               fatalError = true;
+              state.callActive = false;
               el.liveTranscript.textContent = "Browser speech service network error. Use Chrome/Edge or type below.";
             }
           };
@@ -1549,13 +1791,13 @@
             if (submitted) return;
 
             if (bargeInMode) {
-              if (!state.userStoppedMic && !fatalError && state.isSpeaking && state.isBargeInListening) {
+              if (!state.userStoppedMic && !fatalError && isBargeInAllowed() && state.isBargeInListening) {
                 restartCount += 1;
                 const backoff = Math.min(800, 220 + restartCount * 40);
                 clearPendingMicTimer();
                 state.pendingMicTimer = setTimeout(() => {
                   state.pendingMicTimer = null;
-                  if (state.isBargeInListening && state.isSpeaking && !state.userStoppedMic && !fatalError) {
+                  if (state.isBargeInListening && isBargeInAllowed() && !state.userStoppedMic && !fatalError) {
                     launchRecognizer();
                   }
                 }, backoff);
@@ -1621,14 +1863,50 @@
       function stopListening() {
         clearSilenceTimer();
         clearPendingMicTimer();
+        clearResumeMicTimer();
         state.userStoppedMic = true;
         state.isBargeInListening = false;
         if (state.recognition) {
+          state.lastRecStopTime = Date.now();
           try { state.recognition.stop(); } catch {}
         } else {
           state.isListening = false;
           animateIdleWaves(null);
           updateOrbUI();
+        }
+      }
+
+      function turnMicOff() {
+        state.callActive = false;
+        el.liveTranscript.textContent = "";
+        stopListening();
+        stopAllAudioAndGeneration();
+        updateOrbUI();
+      }
+
+      function toggleMicSession() {
+        if (state.isListening) {
+          turnMicOff();
+          return;
+        }
+        if (state.isSpeaking || state.isGenerating) {
+          if (!SpeechRecognition) {
+            stopAllAudioAndGeneration();
+            return;
+          }
+          state.callActive = true;
+          startListening();
+          return;
+        }
+        if (state.callActive) {
+          turnMicOff();
+        } else {
+          if (!SpeechRecognition) {
+            alert("Speech recognition is not supported in this browser. Please use Microsoft Edge or Google Chrome, or type your question below.");
+            return;
+          }
+          state.callActive = true;
+          startListening();
         }
       }
 
@@ -1775,7 +2053,7 @@
         }
 
         const myEpoch = ++state.requestEpoch;
-        state.lastSpokenText = "";
+        state.activeUtteranceText = "";
         state.currentAnswerSpeechText = "";
         appendMessage("user", text);
 
@@ -1788,6 +2066,17 @@
         state.abortController = new AbortController();
         updateOrbUI();
         animateIdleWaves("thinking");
+
+        if (
+          state.callActive &&
+          el.autoInterruptToggle.checked &&
+          SpeechRecognition &&
+          !state.isListening &&
+          !state.isBargeInListening &&
+          !state.recognition
+        ) {
+          startListening({ bargeInOnly: true });
+        }
 
         if (state.apiBase === null) {
           const ok = await checkGroq();
@@ -1904,8 +2193,14 @@
           }
         } catch (err) {
           if (err.name === "AbortError") {
-            const partial = ui.wrap.dataset.rawText || "(Interrupted)";
+            const rawPartial = ui.wrap.dataset.rawText || "";
+            const partial = rawPartial || "(Interrupted)";
             ui.contentDiv.innerHTML = renderMarkdown(partial);
+            if (rawPartial) {
+              state.messages.push({ role: "assistant", content: `${rawPartial} [interrupted]` });
+            } else if (state.messages.length && state.messages[state.messages.length - 1].role === "user") {
+              state.messages.pop();
+            }
           } else if (myEpoch === state.requestEpoch) {
             if (state.messages.length && state.messages[state.messages.length - 1].role === "user") {
               state.messages.pop();
@@ -1919,29 +2214,30 @@
           if (myEpoch === state.requestEpoch) {
             state.isGenerating = false;
             state.abortController = null;
+            if (!state.isSpeaking && state.ttsQueue.length === 0 && state.isBargeInListening) {
+              stopBargeInOnly();
+            }
             updateOrbUI();
             if (!state.isSpeaking) {
               animateIdleWaves(null);
+            }
+            if (
+              state.callActive &&
+              el.handsFreeToggle.checked &&
+              !state.isSpeaking &&
+              state.ttsQueue.length === 0 &&
+              !state.isListening &&
+              !state.isBargeInListening
+            ) {
+              scheduleContinuousResume(450);
             }
           }
         }
       }
 
       // --- Event Listeners ---
-      el.orbBtn.addEventListener("click", () => {
-        if (state.isListening) {
-          stopListening();
-        } else if (state.isGenerating || state.isSpeaking) {
-          startListening(); // Barge-in
-        } else {
-          startListening();
-        }
-      });
-
-      el.micBtn.addEventListener("click", () => {
-        if (state.isListening) stopListening();
-        else startListening();
-      });
+      el.orbBtn.addEventListener("click", toggleMicSession);
+      el.micBtn.addEventListener("click", toggleMicSession);
 
       el.chatForm.addEventListener("submit", (e) => {
         e.preventDefault();
@@ -1957,6 +2253,9 @@
       el.clearChatBtn.addEventListener("click", () => {
         stopAllAudioAndGeneration();
         state.messages = [];
+        state.spokenHistory = "";
+        state.lastSpokenText = "";
+        state.recentUtterances = [];
         el.chatLog.innerHTML = "";
         if (el.emptyState) {
           el.emptyState.style.display = "flex";
@@ -1974,6 +2273,13 @@
 
       el.ttsToggle.addEventListener("change", () => {
         if (!el.ttsToggle.checked) stopSpeaking();
+      });
+
+      el.autoInterruptToggle.addEventListener("change", () => {
+        if (!el.autoInterruptToggle.checked && state.isBargeInListening) {
+          stopBargeInOnly();
+        }
+        updateOrbUI();
       });
 
       el.refreshBtn.addEventListener("click", checkGroq);
@@ -1996,8 +2302,7 @@
         const tag = document.activeElement?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
         e.preventDefault();
-        if (state.isListening) stopListening();
-        else startListening();
+        toggleMicSession();
       });
 
       // --- Init ---
